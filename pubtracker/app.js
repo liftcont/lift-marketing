@@ -125,87 +125,8 @@ function formatDateShort(iso) {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-function toLocalInputValue(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function createSamplePosts() {
-  const now = new Date();
-  const shift = (days, hour = 10) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() + days);
-    d.setHours(hour, 0, 0, 0);
-    return toLocalInputValue(d);
-  };
-
-  return [
-    {
-      id: 'sample-1',
-      title: 'Carrossel: 5 erros comuns no atendimento digital',
-      platform: 'instagram',
-      status: 'publicado',
-      description: 'Conteúdo educativo com checklist prático no último slide.',
-      scheduledDate: shift(-4, 11),
-      publishedDate: shift(-4, 11),
-      category: 'Educativo',
-      tags: ['atendimento', 'carrossel'],
-      link: 'https://instagram.com',
-      notes: 'Boa taxa de salvamentos.',
-      metrics: { alcance: 4820, engajamento: 412, cliques: 128, curtidas: 295, comentarios: 48, compartilhamentos: 69 },
-      createdAt: new Date(now.getTime() - 5 * 86400000).toISOString(),
-    },
-    {
-      id: 'sample-2',
-      title: 'Tutorial completo: como planejar o mês em 30 minutos',
-      platform: 'youtube',
-      status: 'agendado',
-      description: 'Vídeo passo a passo mostrando fluxo editorial e revisão.',
-      scheduledDate: shift(2, 18),
-      publishedDate: '',
-      category: 'Tutorial',
-      tags: ['planejamento', 'produtividade'],
-      link: '',
-      notes: 'Thumbnail aprovada.',
-      metrics: { alcance: 0, engajamento: 0, cliques: 0, curtidas: 0, comentarios: 0, compartilhamentos: 0 },
-      createdAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-    },
-    {
-      id: 'sample-3',
-      title: 'Guia de novidades do trimestre no blog',
-      platform: 'site',
-      status: 'em-revisao',
-      description: 'Artigo otimizado para SEO com links internos para serviços.',
-      scheduledDate: shift(5, 9),
-      publishedDate: '',
-      category: 'Institucional',
-      tags: ['blog', 'seo'],
-      link: '',
-      notes: 'Revisar CTA final.',
-      metrics: { alcance: 0, engajamento: 0, cliques: 0, curtidas: 0, comentarios: 0, compartilhamentos: 0 },
-      createdAt: new Date(now.getTime() - 1 * 86400000).toISOString(),
-    },
-    {
-      id: 'sample-4',
-      title: 'Atualização de horário especial e oferta da semana',
-      platform: 'google-meu-negocio',
-      status: 'publicado',
-      description: 'Postagem local com botão de contato direto.',
-      scheduledDate: shift(-1, 9),
-      publishedDate: shift(-1, 9),
-      category: 'Promoção',
-      tags: ['local', 'oferta'],
-      link: '',
-      notes: '',
-      metrics: { alcance: 1640, engajamento: 156, cliques: 94, curtidas: 42, comentarios: 12, compartilhamentos: 8 },
-      createdAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
-    },
-  ];
-}
-
 class PubTrackerApp {
   constructor() {
-    this.hadLocalCache = localStorage.getItem(STORAGE_KEY) !== null;
     this.posts = this.loadPosts();
     this.currentView = 'dashboard';
     this.listView = 'cards';
@@ -223,12 +144,10 @@ class PubTrackerApp {
   async syncFromSupabase() {
     try {
       const rows = await supabaseRequest('posts?select=*&order=created_at.desc');
-      if (Array.isArray(rows) && rows.length > 0) {
+      if (Array.isArray(rows)) {
         this.posts = rows.map(fromDbRow);
         this.savePosts();
         this.renderAll();
-      } else if (Array.isArray(rows) && rows.length === 0 && !this.hadLocalCache && this.posts.length > 0) {
-        await this.upsertPostsToSupabase(this.posts);
       }
     } catch (err) {
       console.error('Erro ao carregar do Supabase:', err);
@@ -254,11 +173,7 @@ class PubTrackerApp {
   loadPosts() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw === null) {
-        const samples = createSamplePosts();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(samples));
-        return samples;
-      }
+      if (raw === null) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : [];
     } catch {
