@@ -36,14 +36,72 @@ function buildTitleFromCaption(caption, mediaType) {
   return `Post Instagram (${mediaType || 'Mídia'})`;
 }
 
+async function getEnvConnections() {
+  const token = process.env.META_ACCESS_TOKEN;
+  if (!token) return [];
+
+  if (process.env.META_IG_USER_ID) {
+    return [
+      {
+        ig_user_id: process.env.META_IG_USER_ID,
+        account_name: process.env.META_ACCOUNT_NAME || 'Instagram',
+        access_token: token,
+        updated_at: new Date().toISOString(),
+      },
+    ];
+  }
+
+  const pagesUrl = new URL('https://graph.facebook.com/v21.0/me/accounts');
+  pagesUrl.searchParams.set('fields', 'id,name,access_token,instagram_business_account{id,username,name}');
+  pagesUrl.searchParams.set('access_token', token);
+  const pagesRes = await fetch(pagesUrl);
+  if (pagesRes.ok) {
+    const pagesJson = await pagesRes.json();
+    const igAccounts = (Array.isArray(pagesJson.data) ? pagesJson.data : []).filter(
+      (p) => p.instagram_business_account?.id
+    );
+    if (igAccounts.length > 0) {
+      return igAccounts.map((page) => {
+        const ig = page.instagram_business_account;
+        return {
+          ig_user_id: ig.id,
+          account_name: ig.username ? `@${ig.username}` : (ig.name || page.name || ig.id),
+          access_token: page.access_token || token,
+          updated_at: new Date().toISOString(),
+        };
+      });
+    }
+  }
+
+  return [];
+}
+
+async function getAllConnections() {
+  const envConns = await getEnvConnections();
+  let dbConns = [];
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const rows = await supabaseAdmin('meta_connections?select=*&order=updated_at.desc');
+    if (Array.isArray(rows)) dbConns = rows;
+  }
+
+  const byId = new Map();
+  for (const c of [...dbConns, ...envConns]) {
+    if (c?.ig_user_id) byId.set(c.ig_user_id, c);
+  }
+  return Array.from(byId.values());
+}
+
 module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
-      const connections = await supabaseAdmin('meta_connections?select=ig_user_id,account_name,updated_at&order=updated_at.desc');
-      const accounts = Array.isArray(connections) ? connections : [];
+      const connections = await getAllConnections();
       return res.status(200).json({
-        connected: accounts.length > 0,
-        accounts,
+        connected: connections.length > 0,
+        accounts: connections.map((a) => ({
+          ig_user_id: a.ig_user_id,
+          account_name: a.account_name,
+          updated_at: a.updated_at,
+        })),
       });
     }
 
@@ -51,9 +109,11 @@ module.exports = async function handler(req, res) {
       return res.status(405).json({ error: 'Método não permitido.' });
     }
 
-    const connections = await supabaseAdmin('meta_connections?select=*');
-    if (!Array.isArray(connections) || !connections.length) {
-      return res.status(400).json({ error: 'Nenhuma conta da Meta conectada ainda.' });
+    const connections = await getAllConnections();
+    if (!connections.length) {
+      return res.status(400).json({
+        error: 'Nenhuma conta da Meta configurada. Defina META_ACCESS_TOKEN na Vercel ou conecte uma conta.',
+      });
     }
 
     const existingRows = await supabaseAdmin('posts?select=id,meta_media_id,category,tags,notes&meta_media_id=not.is.null');
