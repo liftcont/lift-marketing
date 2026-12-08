@@ -2,8 +2,8 @@
    PubTracker — Vanilla JS Application
    ============================================ */
 
-const STORAGE_KEY = 'pubtracker_posts_v2';
-const THEME_KEY = 'pubtracker_theme_v2';
+const STORAGE_KEY = 'lift_marketing_posts_v2';
+const THEME_KEY = 'lift_marketing_theme_v2';
 const SUPABASE_URL = 'https://fumnwzxfniqegboctnlf.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_PoQRySaHyHPEG_bcu-kxug_2Q9gbCRP';
 
@@ -1052,7 +1052,7 @@ class PubTrackerApp {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pubtracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `lift-marketing-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     this.toast('Backup exportado em JSON.');
