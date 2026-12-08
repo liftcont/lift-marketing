@@ -4,6 +4,79 @@
 
 const STORAGE_KEY = 'pubtracker_posts_v2';
 const THEME_KEY = 'pubtracker_theme_v2';
+const SUPABASE_URL = 'https://fumnwzxfniqegboctnlf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_PoQRySaHyHPEG_bcu-kxug_2Q9gbCRP';
+
+function toDbRow(post) {
+  return {
+    id: post.id,
+    title: post.title,
+    platform: post.platform,
+    status: post.status || 'ideia',
+    description: post.description || '',
+    scheduled_date: post.scheduledDate || '',
+    published_date: post.publishedDate || '',
+    category: post.category || '',
+    tags: Array.isArray(post.tags) ? post.tags : [],
+    link: post.link || '',
+    notes: post.notes || '',
+    metrics: post.metrics || {
+      alcance: 0,
+      engajamento: 0,
+      cliques: 0,
+      curtidas: 0,
+      comentarios: 0,
+      compartilhamentos: 0,
+    },
+    meta_media_id: post.metaMediaId || null,
+    created_at: post.createdAt || new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function fromDbRow(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    platform: row.platform,
+    status: row.status || 'ideia',
+    description: row.description || '',
+    scheduledDate: row.scheduled_date || '',
+    publishedDate: row.published_date || '',
+    category: row.category || '',
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    link: row.link || '',
+    notes: row.notes || '',
+    metrics: row.metrics || {
+      alcance: 0,
+      engajamento: 0,
+      cliques: 0,
+      curtidas: 0,
+      comentarios: 0,
+      compartilhamentos: 0,
+    },
+    metaMediaId: row.meta_media_id || null,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+async function supabaseRequest(path, options = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_KEY,
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Supabase ${res.status}: ${text}`);
+  }
+  if (res.status === 204) return null;
+  const contentType = res.headers.get('content-type') || '';
+  return contentType.includes('application/json') ? res.json() : null;
+}
 
 const PLATFORMS = {
   instagram: { label: 'Instagram', color: '#d62976' },
@@ -132,6 +205,7 @@ function createSamplePosts() {
 
 class PubTrackerApp {
   constructor() {
+    this.hadLocalCache = localStorage.getItem(STORAGE_KEY) !== null;
     this.posts = this.loadPosts();
     this.currentView = 'dashboard';
     this.listView = 'cards';
@@ -143,6 +217,38 @@ class PubTrackerApp {
     this.initTheme();
     this.bindEvents();
     this.renderAll();
+    this.syncFromSupabase();
+  }
+
+  async syncFromSupabase() {
+    try {
+      const rows = await supabaseRequest('posts?select=*&order=created_at.desc');
+      if (Array.isArray(rows) && rows.length > 0) {
+        this.posts = rows.map(fromDbRow);
+        this.savePosts();
+        this.renderAll();
+      } else if (Array.isArray(rows) && rows.length === 0 && !this.hadLocalCache && this.posts.length > 0) {
+        await this.upsertPostsToSupabase(this.posts);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar do Supabase:', err);
+      this.toast('Não foi possível sincronizar com o Supabase.');
+    }
+  }
+
+  async upsertPostsToSupabase(posts) {
+    const payload = posts.map(toDbRow);
+    return supabaseRequest('posts?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deletePostFromSupabase(postId) {
+    return supabaseRequest(`posts?id=eq.${encodeURIComponent(postId)}`, {
+      method: 'DELETE',
+    });
   }
 
   loadPosts() {
@@ -964,18 +1070,31 @@ class PubTrackerApp {
       },
     };
 
+    let savedPost;
     if (this.editingId) {
-      this.posts = this.posts.map((p) => (p.id === this.editingId ? { ...p, ...data } : p));
+      this.posts = this.posts.map((p) => {
+        if (p.id !== this.editingId) return p;
+        savedPost = { ...p, ...data };
+        return savedPost;
+      });
       this.toast('Publicação atualizada.');
     } else {
       const id = (crypto.randomUUID && crypto.randomUUID()) || `post-${Date.now()}`;
-      this.posts.unshift({ id, ...data, createdAt: new Date().toISOString() });
+      savedPost = { id, ...data, createdAt: new Date().toISOString() };
+      this.posts.unshift(savedPost);
       this.toast('Publicação criada.');
     }
 
     this.savePosts();
     this.closeModal();
     this.renderAll();
+
+    if (savedPost) {
+      this.upsertPostsToSupabase([savedPost]).catch((err) => {
+        console.error('Erro ao salvar no Supabase:', err);
+        this.toast('Salvo localmente, mas falhou ao enviar para o Supabase.');
+      });
+    }
   }
 
   /* ===== DELETE ===== */
@@ -999,11 +1118,17 @@ class PubTrackerApp {
 
   confirmDelete() {
     if (!this.deletingId) return;
-    this.posts = this.posts.filter((p) => p.id !== this.deletingId);
+    const targetId = this.deletingId;
+    this.posts = this.posts.filter((p) => p.id !== targetId);
     this.savePosts();
     this.closeDeleteModal();
     this.renderAll();
     this.toast('Publicação excluída.');
+
+    this.deletePostFromSupabase(targetId).catch((err) => {
+      console.error('Erro ao excluir no Supabase:', err);
+      this.toast('Excluído localmente, mas falhou ao remover do Supabase.');
+    });
   }
 
   /* ===== EXPORT / IMPORT ===== */
@@ -1030,6 +1155,12 @@ class PubTrackerApp {
         this.savePosts();
         this.renderAll();
         this.toast(`${parsed.length} publicações importadas.`);
+        if (parsed.length > 0) {
+          this.upsertPostsToSupabase(parsed).catch((err) => {
+            console.error('Erro ao importar para o Supabase:', err);
+            this.toast('Importado localmente, mas falhou ao enviar para o Supabase.');
+          });
+        }
       } catch {
         this.toast('Não foi possível importar o arquivo JSON.');
       } finally {
