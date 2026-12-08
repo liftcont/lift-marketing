@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PubTracker — Dashboard e Organização de Publicações</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Instrument+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL@20..48,300..600,0..1" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+    <div class="sidebar-header">
+      <div class="brand">
+        <div class="brand-mark">
+          <span class="material-symbols-outlined">campaign</span>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">PubTracker</span>
+          <span class="brand-sub">Gestão Editorial</span>
+        </div>
+      </div>
+      <button class="btn-icon sidebar-close" id="btn-sidebar-close" aria-label="Fechar menu">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+
+    <div class="sidebar-cta">
+      <button class="btn-primary btn-full" id="btn-new-post-sidebar">
+        <span class="material-symbols-outlined">add</span>
+        Nova Publicação
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="#dashboard" class="nav-item active" data-view="dashboard">
+        <span class="material-symbols-outlined">space_dashboard</span>
+        <span class="nav-label">Dashboard</span>
+      </a>
+      <a href="#calendar" class="nav-item" data-view="calendar">
+        <span class="material-symbols-outlined">calendar_month</span>
+        <span class="nav-label">Calendário</span>
+        <span class="nav-badge" id="badge-scheduled">0</span>
+      </a>
+      <a href="#publications" class="nav-item" data-view="publications">
+        <span class="material-symbols-outlined">article</span>
+        <span class="nav-label">Publicações</span>
+        <span class="nav-badge" id="badge-total">0</span>
+      </a>
+      <a href="#metrics" class="nav-item" data-view="metrics">
+        <span class="material-symbols-outlined">monitoring</span>
+        <span class="nav-label">Métricas</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="btn-ghost-sm" id="btn-export" title="Exportar backup JSON">
+        <span class="material-symbols-outlined">download</span>
+        <span>Exportar</span>
+      </button>
+      <button class="btn-ghost-sm" id="btn-import" title="Importar backup JSON">
+        <span class="material-symbols-outlined">upload</span>
+        <span>Importar</span>
+      </button>
+      <button class="btn-icon" id="btn-theme" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+        <span class="material-symbols-outlined" id="theme-icon">dark_mode</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===== MAIN CONTENT ===== -->
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="btn-icon btn-menu" id="btn-sidebar-toggle" aria-label="Abrir menu">
+          <span class="material-symbols-outlined">menu</span>
+        </button>
+        <div>
+          <h1 class="page-title" id="page-title">Dashboard</h1>
+          <p class="page-subtitle" id="page-subtitle">Visão geral das suas publicações</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <label class="search-box" aria-label="Buscar publicações">
+          <span class="material-symbols-outlined">search</span>
+          <input type="search" id="search-input" placeholder="Buscar título, tag ou categoria…">
+        </label>
+        <button class="btn-primary topbar-new-btn" id="btn-new-post">
+          <span class="material-symbols-outlined">add</span>
+          <span>Nova Publicação</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="content-area" id="content-area">
+      <!-- DASHBOARD -->
+      <section class="view active" id="view-dashboard">
+        <div class="stats-grid" id="stats-grid"></div>
+
+        <div class="dashboard-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <h2>Próximas Publicações</h2>
+              <button type="button" class="link-btn" data-view="calendar">Ver calendário →</button>
+            </div>
+            <div class="panel-body" id="upcoming-posts"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h2>Publicações Recentes</h2>
+              <button type="button" class="link-btn" data-view="publications">Ver todas →</button>
+            </div>
+            <div class="panel-body" id="recent-posts"></div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-header">
+            <h2>Atividade — Últimos 30 Dias</h2>
+            <span class="panel-meta" id="activity-total"></span>
+          </div>
+          <div class="panel-body">
+            <div class="bar-chart" id="activity-chart"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- CALENDAR -->
+      <section class="view" id="view-calendar">
+        <div class="calendar-toolbar">
+          <div class="calendar-nav">
+            <button class="btn-icon" id="cal-prev" aria-label="Mês anterior">
+              <span class="material-symbols-outlined">chevron_left</span>
+            </button>
+            <h2 class="cal-title" id="cal-month-year"></h2>
+            <button class="btn-icon" id="cal-next" aria-label="Próximo mês">
+              <span class="material-symbols-outlined">chevron_right</span>
+            </button>
+          </div>
+          <button class="btn-secondary" id="cal-today">Hoje</button>
+        </div>
+
+        <div class="calendar-wrapper">
+          <div class="calendar-weekdays">
+            <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+          </div>
+          <div class="calendar-grid" id="calendar-grid"></div>
+        </div>
+      </section>
+
+      <!-- PUBLICATIONS -->
+      <section class="view" id="view-publications">
+        <div class="filters-bar">
+          <div class="filter-group">
+            <label for="filter-platform">Plataforma</label>
+            <select id="filter-platform">
+              <option value="all">Todas</option>
+              <option value="instagram">Instagram</option>
+              <option value="youtube">YouTube</option>
+              <option value="site">Site</option>
+              <option value="google-meu-negocio">Google Meu Negócio</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="all">Todos</option>
+              <option value="ideia">Ideia</option>
+              <option value="rascunho">Rascunho</option>
+              <option value="em-revisao">Em Revisão</option>
+              <option value="agendado">Agendado</option>
+              <option value="publicado">Publicado</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filter-category">Categoria</label>
+            <select id="filter-category">
+              <option value="all">Todas</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filter-sort">Ordenar</label>
+            <select id="filter-sort">
+              <option value="newest">Mais recentes</option>
+              <option value="oldest">Mais antigos</option>
+              <option value="scheduled">Data agendada</option>
+              <option value="title">Título A–Z</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button type="button" class="btn-secondary" id="btn-clear-filters" hidden>Limpar</button>
+            <div class="segmented" role="group" aria-label="Modo de visualização">
+              <button type="button" class="seg-btn active" data-list-view="cards" title="Visualizar em lista" aria-label="Lista">
+                <span class="material-symbols-outlined">view_agenda</span>
+              </button>
+              <button type="button" class="seg-btn" data-list-view="table" title="Visualizar em tabela" aria-label="Tabela">
+                <span class="material-symbols-outlined">table_rows</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="publications-meta" id="publications-meta"></div>
+        <div class="publications-container" id="publications-container"></div>
+      </section>
+
+      <!-- METRICS -->
+      <section class="view" id="view-metrics">
+        <div class="metrics-toolbar">
+          <label for="metrics-period" class="sr-only">Período das métricas</label>
+          <select id="metrics-period" class="select-pill">
+            <option value="7">Últimos 7 dias</option>
+            <option value="30" selected>Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+            <option value="365">Último ano</option>
+            <option value="all">Todo o período</option>
+          </select>
+        </div>
+
+        <div class="stats-grid" id="metrics-stats"></div>
+
+        <div class="charts-grid">
+          <article class="panel">
+            <div class="panel-header"><h2>Posts por Plataforma</h2></div>
+            <div class="panel-body chart-container" id="chart-platform"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-header"><h2>Posts por Status</h2></div>
+            <div class="panel-body chart-container" id="chart-status"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-header"><h2>Publicações por Mês</h2></div>
+            <div class="panel-body chart-container" id="chart-monthly"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-header"><h2>Engajamento por Plataforma</h2></div>
+            <div class="panel-body chart-container" id="chart-engagement"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== MODAL: Nova / Editar Publicação ===== -->
+  <div class="modal-overlay" id="modal-overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title">Nova Publicação</h2>
+        <button type="button" class="btn-icon" id="modal-close" aria-label="Fechar modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <form id="post-form" novalidate>
+        <div class="modal-body">
+          <div class="form-error-banner" id="form-error" hidden></div>
+
+          <div class="form-group">
+            <label for="post-title">Título <span class="required">*</span></label>
+            <input type="text" id="post-title" required placeholder="Ex: Lançamento da coleção de outono">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="post-platform">Plataforma <span class="required">*</span></label>
+              <select id="post-platform" required>
+                <option value="">Selecione…</option>
+                <option value="instagram">Instagram</option>
+                <option value="youtube">YouTube</option>
+                <option value="site">Site</option>
+                <option value="google-meu-negocio">Google Meu Negócio</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="post-status">Status <span class="required">*</span></label>
+              <select id="post-status" required>
+                <option value="ideia">Ideia</option>
+                <option value="rascunho">Rascunho</option>
+                <option value="em-revisao">Em Revisão</option>
+                <option value="agendado">Agendado</option>
+                <option value="publicado">Publicado</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="post-description">Descrição / Conteúdo</label>
+            <textarea id="post-description" rows="3" placeholder="Roteiro, legenda ou resumo da publicação…"></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="post-scheduled-date">Data Agendada</label>
+              <input type="datetime-local" id="post-scheduled-date">
+            </div>
+            <div class="form-group">
+              <label for="post-published-date">Data de Publicação</label>
+              <input type="datetime-local" id="post-published-date">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="post-category">Categoria</label>
+              <input type="text" id="post-category" placeholder="Ex: Tutorial, Promoção" list="category-list">
+              <datalist id="category-list"></datalist>
+            </div>
+            <div class="form-group">
+              <label for="post-tags">Tags <small>(separadas por vírgula)</small></label>
+              <input type="text" id="post-tags" placeholder="Ex: lançamento, campanha">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="post-link">Link da Publicação</label>
+            <input type="url" id="post-link" placeholder="https://…">
+          </div>
+
+          <fieldset class="metrics-fieldset" id="metrics-fieldset" hidden>
+            <legend>Métricas de Desempenho</legend>
+            <div class="form-row form-row-3">
+              <div class="form-group">
+                <label for="metric-alcance">Alcance</label>
+                <input type="number" id="metric-alcance" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label for="metric-engajamento">Engajamento</label>
+                <input type="number" id="metric-engajamento" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label for="metric-cliques">Cliques</label>
+                <input type="number" id="metric-cliques" min="0" value="0">
+              </div>
+            </div>
+            <div class="form-row form-row-3">
+              <div class="form-group">
+                <label for="metric-curtidas">Curtidas</label>
+                <input type="number" id="metric-curtidas" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label for="metric-comentarios">Comentários</label>
+                <input type="number" id="metric-comentarios" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label for="metric-compartilhamentos">Compartilhamentos</label>
+                <input type="number" id="metric-compartilhamentos" min="0" value="0">
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="form-group">
+            <label for="post-notes">Observações Internas</label>
+            <textarea id="post-notes" rows="2" placeholder="Anotações da equipe, referências…"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btn-cancel">Cancelar</button>
+          <button type="submit" class="btn-primary" id="btn-save">
+            <span class="material-symbols-outlined">check</span>
+            Salvar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: Resumo da Publicação ===== -->
+  <div class="modal-overlay" id="summary-overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+      <div class="modal-header">
+        <h2 id="summary-title">Resumo da Publicação</h2>
+        <button type="button" class="btn-icon" id="summary-close" aria-label="Fechar resumo">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body" id="summary-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="summary-footer-close">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MODAL: Confirmação de Exclusão ===== -->
+  <div class="modal-overlay" id="delete-overlay" aria-hidden="true">
+    <div class="modal modal-small" role="alertdialog" aria-modal="true" aria-labelledby="delete-title">
+      <div class="modal-header">
+        <h2 id="delete-title">Excluir Publicação</h2>
+        <button type="button" class="btn-icon" id="delete-close" aria-label="Fechar">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="delete-message" class="delete-copy">Tem certeza que deseja excluir esta publicação? Esta ação não pode ser desfeita.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="delete-cancel">Cancelar</button>
+        <button type="button" class="btn-danger" id="delete-confirm">
+          <span class="material-symbols-outlined">delete</span>
+          Excluir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+  <input type="file" id="file-import" accept=".json" hidden>
+
+  <script src="app.js"></script>
+</body>
+</html>
