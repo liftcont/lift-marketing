@@ -58,6 +58,17 @@
       </a>
     </nav>
 
+    <div class="sidebar-meta" id="meta-connection">
+      <div class="meta-status-row" id="meta-status-row" hidden>
+        <span class="meta-dot"></span>
+        <span class="meta-status-text" id="meta-status-text">Meta conectada</span>
+      </div>
+      <button type="button" class="btn-secondary btn-full btn-meta" id="btn-meta-action">
+        <span class="material-symbols-outlined">sync</span>
+        <span id="btn-meta-label">Conectar Meta</span>
+      </button>
+    </div>
+
     <div class="sidebar-footer">
       <button class="btn-ghost-sm" id="btn-export" title="Exportar backup JSON">
         <span class="material-symbols-outlined">download</span>
@@ -166,6 +177,7 @@
               <option value="youtube">YouTube</option>
               <option value="site">Site</option>
               <option value="google-meu-negocio">Google Meu Negócio</option>
+              <option value="meta">Meta (Facebook)</option>
             </select>
           </div>
           <div class="filter-group">
@@ -276,6 +288,7 @@
                 <option value="youtube">YouTube</option>
                 <option value="site">Site</option>
                 <option value="google-meu-negocio">Google Meu Negócio</option>
+                <option value="meta">Meta (Facebook)</option>
               </select>
             </div>
             <div class="form-group">

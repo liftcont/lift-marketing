@@ -134,11 +134,88 @@ class PubTrackerApp {
     this.calDate = new Date();
     this.editingId = null;
     this.deletingId = null;
+    this.metaConnected = false;
 
     this.initTheme();
     this.bindEvents();
     this.renderAll();
     this.syncFromSupabase();
+    this.initMeta();
+  }
+
+  async initMeta() {
+    const params = new URLSearchParams(window.location.search);
+    const metaConnected = params.get('meta_connected');
+    const metaError = params.get('meta_error');
+
+    if (metaConnected || metaError) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    await this.checkMetaStatus();
+
+    if (metaError) {
+      this.toast(`Meta: ${metaError}`);
+    } else if (metaConnected === '1') {
+      this.toast('Conta da Meta conectada!');
+      await this.syncMeta();
+    }
+  }
+
+  async checkMetaStatus() {
+    try {
+      const res = await fetch('/api/meta-sync');
+      if (!res.ok) return;
+      const data = await res.json();
+      this.metaConnected = Boolean(data.connected);
+      const statusRow = document.getElementById('meta-status-row');
+      const statusText = document.getElementById('meta-status-text');
+      const label = document.getElementById('btn-meta-label');
+
+      if (this.metaConnected) {
+        const names = (data.accounts || []).map((a) => a.account_name).filter(Boolean).join(', ');
+        statusText.textContent = names ? `Meta: ${names}` : 'Meta conectada';
+        statusRow.hidden = false;
+        label.textContent = 'Sincronizar Meta';
+      } else {
+        statusRow.hidden = true;
+        label.textContent = 'Conectar Meta';
+      }
+    } catch {
+      // Backend /api/meta-sync ainda não disponível localmente
+    }
+  }
+
+  async handleMetaAction() {
+    if (!this.metaConnected) {
+      window.location.href = '/api/meta-auth';
+      return;
+    }
+    await this.syncMeta();
+  }
+
+  async syncMeta() {
+    const btn = document.getElementById('btn-meta-action');
+    const label = document.getElementById('btn-meta-label');
+    const prevText = label.textContent;
+    btn.disabled = true;
+    label.textContent = 'Sincronizando…';
+
+    try {
+      const res = await fetch('/api/meta-sync', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Falha ao sincronizar com a Meta.');
+      }
+      await this.syncFromSupabase();
+      this.toast(`${data.synced || 0} publicações sincronizadas da Meta.`);
+    } catch (err) {
+      console.error('Erro ao sincronizar Meta:', err);
+      this.toast(err.message || 'Erro ao sincronizar com a Meta.');
+    } finally {
+      btn.disabled = false;
+      label.textContent = this.metaConnected ? 'Sincronizar Meta' : prevText;
+    }
   }
 
   async syncFromSupabase() {
@@ -303,6 +380,8 @@ class PubTrackerApp {
     document.getElementById('btn-export').addEventListener('click', () => this.exportData());
     document.getElementById('btn-import').addEventListener('click', () => document.getElementById('file-import').click());
     document.getElementById('file-import').addEventListener('change', (e) => this.importData(e));
+    // Meta Connection
+    document.getElementById('btn-meta-action').addEventListener('click', () => this.handleMetaAction());
 
     // Escape closes modals
     document.addEventListener('keydown', (e) => {

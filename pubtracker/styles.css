@@ -30,6 +30,7 @@
   --platform-youtube: #dc2626;
   --platform-site: #0d9488;
   --platform-google: #1e3a8a;
+  --platform-meta: #1877F2;
 
   --status-ideia: #64748b;
   --status-rascunho: #d97706;
@@ -211,6 +212,41 @@ h1, h2, h3, h4 {
 .nav-item.active .nav-badge {
   background: var(--primary);
   color: #ffffff;
+}
+
+.sidebar-meta {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meta-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  padding: 0 2px;
+}
+
+.meta-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-publicado);
+  flex-shrink: 0;
+}
+
+.meta-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-meta {
+  font-size: 0.84rem;
 }
 
 .sidebar-footer {
