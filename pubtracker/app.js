@@ -191,9 +191,18 @@ class PubTrackerApp {
           .split(/\r?\n/)
           .map(function (l) { return l.trim(); })
           .filter(function (l) {
-            return l && !/^(publicado|published|ver insights|view insights|impulsionar|boost)$/i.test(l);
+            return l &&
+              !/^\d{1,2}:\d{2}$/.test(l) &&
+              !/^(criativo de alta qualidade|publicado|published|ver insights|view insights|impulsionar|turbinar|boost|abrir|open|reel|reels|post|foto|v[ií]deo|video|carrossel|carousel|story|stories|liftcontabilidade)$/i.test(l);
           });
-        var rawCaption = lines.join(' ').trim();
+        var rawCaption = lines
+          .join(' ')
+          .replace(/^(?:\d{1,2}:\d{2}\s+)+/, '')
+          .replace(/(?:criativo de alta qualidade\s*)+/gi, '')
+          .replace(/\s+(?:reel|post)\s+[a-z0-9._]+\s+(?:turbinar|impulsionar|abrir).*$/i, '')
+          .replace(/\s+(?:turbinar|impulsionar|abrir(?:\s+publica[çc][ãa]o)?)$/i, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
         if (!rawCaption || rawCaption.length < 2) return;
 
         var title = rawCaption.length > 90 ? rawCaption.slice(0, 87) + '…' : rawCaption;
