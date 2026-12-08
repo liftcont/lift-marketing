@@ -59,13 +59,9 @@
     </nav>
 
     <div class="sidebar-meta" id="meta-connection">
-      <div class="meta-status-row" id="meta-status-row" hidden>
-        <span class="meta-dot"></span>
-        <span class="meta-status-text" id="meta-status-text">Meta conectada</span>
-      </div>
       <button type="button" class="btn-secondary btn-full btn-meta" id="btn-meta-action">
-        <span class="material-symbols-outlined">sync</span>
-        <span id="btn-meta-label">Conectar Meta</span>
+        <span class="material-symbols-outlined">bolt</span>
+        <span id="btn-meta-label">Importar da Meta</span>
       </button>
     </div>
 
@@ -384,6 +380,67 @@
       </form>
     </div>
   </div>
+
+  <!-- ===== MODAL: Importar da Meta via Bookmarklet ===== -->
+  <div class="modal-overlay" id="meta-import-overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="meta-import-title">
+      <div class="modal-header">
+        <h2 id="meta-import-title">Capturar Publicações da Meta</h2>
+        <button type="button" class="btn-icon" id="meta-import-close" aria-label="Fechar">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="meta-import-steps">
+          <div class="meta-step">
+            <span class="meta-step-num">1</span>
+            <div class="meta-step-body">
+              <strong>Salve o botão nos Favoritos (só uma vez)</strong>
+              <p>Arraste o botão azul abaixo para a barra de favoritos do navegador (ou clique em "Copiar código" e cole como URL de um novo favorito).</p>
+              <div class="bookmarklet-row">
+                <a href="#" id="bookmarklet-link" class="btn-primary bookmarklet-drag" title="Arraste para a barra de favoritos">
+                  <span class="material-symbols-outlined">bookmark_add</span>
+                  Capturar Meta
+                </a>
+                <button type="button" class="btn-secondary" id="btn-copy-bookmarklet">
+                  <span class="material-symbols-outlined">content_copy</span>
+                  Copiar código
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="meta-step">
+            <span class="meta-step-num">2</span>
+            <div class="meta-step-body">
+              <strong>Execute na página do Meta Business Suite</strong>
+              <p>Abra a aba de <em>Posts publicados</em> no Meta Business Suite, role para carregar os posts que deseja e clique no favorito <strong>Capturar Meta</strong>.</p>
+            </div>
+          </div>
+
+          <div class="meta-step">
+            <span class="meta-step-num">3</span>
+            <div class="meta-step-body">
+              <strong>Cole o JSON copiado (ou envie o arquivo baixado)</strong>
+              <textarea id="meta-json-input" rows="5" placeholder='Cole aqui o JSON copiado pelo bookmarklet…'></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" id="btn-meta-file">
+          <span class="material-symbols-outlined">upload_file</span>
+          Arquivo .json
+        </button>
+        <button type="button" class="btn-secondary" id="meta-import-cancel">Cancelar</button>
+        <button type="button" class="btn-primary" id="btn-meta-import-submit">
+          <span class="material-symbols-outlined">check</span>
+          Importar e Salvar
+        </button>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="meta-file-input" accept=".json" hidden>
 
   <!-- ===== MODAL: Resumo da Publicação ===== -->
   <div class="modal-overlay" id="summary-overlay" aria-hidden="true">

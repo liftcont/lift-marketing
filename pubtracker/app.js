@@ -83,6 +83,7 @@ const PLATFORMS = {
   youtube: { label: 'YouTube', color: '#dc2626' },
   site: { label: 'Site', color: '#0d9488' },
   'google-meu-negocio': { label: 'Google Meu Negócio', color: '#1e3a8a' },
+  meta: { label: 'Meta (Facebook)', color: '#1877f2' },
 };
 
 const STATUSES = {
@@ -134,87 +135,265 @@ class PubTrackerApp {
     this.calDate = new Date();
     this.editingId = null;
     this.deletingId = null;
-    this.metaConnected = false;
 
     this.initTheme();
     this.bindEvents();
+    this.initBookmarklet();
     this.renderAll();
     this.syncFromSupabase();
-    this.initMeta();
   }
 
-  async initMeta() {
-    const params = new URLSearchParams(window.location.search);
-    const metaConnected = params.get('meta_connected');
-    const metaError = params.get('meta_error');
-
-    if (metaConnected || metaError) {
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-
-    await this.checkMetaStatus();
-
-    if (metaError) {
-      this.toast(`Meta: ${metaError}`);
-    } else if (metaConnected === '1') {
-      this.toast('Conta da Meta conectada!');
-      await this.syncMeta();
-    }
-  }
-
-  async checkMetaStatus() {
-    try {
-      const res = await fetch('/api/meta-sync');
-      if (!res.ok) return;
-      const data = await res.json();
-      this.metaConnected = Boolean(data.connected);
-      const statusRow = document.getElementById('meta-status-row');
-      const statusText = document.getElementById('meta-status-text');
-      const label = document.getElementById('btn-meta-label');
-
-      if (this.metaConnected) {
-        const names = (data.accounts || []).map((a) => a.account_name).filter(Boolean).join(', ');
-        statusText.textContent = names ? `Meta: ${names}` : 'Meta conectada';
-        statusRow.hidden = false;
-        label.textContent = 'Sincronizar Meta';
-      } else {
-        statusRow.hidden = true;
-        label.textContent = 'Conectar Meta';
+  buildBookmarkletCode() {
+    const fn = function () {
+      function parseNum(txt) {
+        if (!txt) return 0;
+        var s = String(txt).trim().toLowerCase();
+        if (!s || s === '-' || s === '--' || s === '—') return 0;
+        var mult = 1;
+        if (s.indexOf('milh') !== -1 || /\bmi\b/.test(s) || /m$/.test(s)) mult = 1000000;
+        else if (s.indexOf('mil') !== -1 || /k$/.test(s)) mult = 1000;
+        var clean = s.replace(/[^\d.,]/g, '');
+        if (!clean) return 0;
+        if (mult > 1) {
+          clean = clean.replace(',', '.');
+          return Math.round((parseFloat(clean) || 0) * mult);
+        }
+        clean = clean.replace(/\./g, '').replace(',', '.');
+        return Math.round(parseFloat(clean) || 0);
       }
-    } catch {
-      // Backend /api/meta-sync ainda não disponível localmente
-    }
+
+      var headers = Array.prototype.slice.call(document.querySelectorAll('[role="columnheader"], th')).map(function (h) {
+        return (h.innerText || '').trim().toLowerCase();
+      });
+
+      var rows = Array.prototype.slice.call(document.querySelectorAll('[role="row"], tbody tr'));
+      var posts = [];
+      var seen = {};
+
+      rows.forEach(function (row, idx) {
+        if (row.querySelector('[role="columnheader"], th')) return;
+        var cells = Array.prototype.slice.call(row.querySelectorAll('[role="gridcell"], [role="cell"], td'));
+        if (cells.length < 2) return;
+
+        var rowText = (row.innerText || '').trim();
+        if (!rowText) return;
+
+        var links = Array.prototype.slice.call(row.querySelectorAll('a[href]')).map(function (a) { return a.href; });
+        var postLink = links.find(function (u) {
+          return /instagram\.com\/(p|reel|tv)\//i.test(u) || /facebook\.com\/.*(posts|videos|reel|permalink|photo)/i.test(u) || /fb\.watch/i.test(u);
+        }) || '';
+
+        var htmlHint = (row.innerHTML || '').toLowerCase();
+        var isIg = /instagram\.com/i.test(postLink) || /instagram/.test(htmlHint) || /instagram/i.test(rowText);
+        var platform = isIg ? 'instagram' : 'meta';
+
+        var lines = (cells[0].innerText || rowText)
+          .split(/\r?\n/)
+          .map(function (l) { return l.trim(); })
+          .filter(function (l) {
+            return l && !/^(publicado|published|ver insights|view insights|impulsionar|boost)$/i.test(l);
+          });
+        var rawCaption = lines.join(' ').trim();
+        if (!rawCaption || rawCaption.length < 2) return;
+
+        var title = rawCaption.length > 90 ? rawCaption.slice(0, 87) + '…' : rawCaption;
+        var metrics = { alcance: 0, engajamento: 0, cliques: 0, curtidas: 0, comentarios: 0, compartilhamentos: 0 };
+        var numericVals = [];
+
+        cells.forEach(function (cell, cIdx) {
+          var h = headers[cIdx] || '';
+          var txt = (cell.innerText || '').trim();
+          var val = parseNum(txt);
+          if (cIdx > 0 && /^[\d.,\s]+(mil|mi|k|m)?$/i.test(txt)) numericVals.push(val);
+          if (/alcance|reach/.test(h)) metrics.alcance = Math.max(metrics.alcance, val);
+          else if (/engaj|interac|engage/.test(h)) metrics.engajamento = Math.max(metrics.engajamento, val);
+          else if (/rea[cç]|curtid|like/.test(h)) metrics.curtidas = Math.max(metrics.curtidas, val);
+          else if (/coment|comment/.test(h)) metrics.comentarios = Math.max(metrics.comentarios, val);
+          else if (/compart|share/.test(h)) metrics.compartilhamentos = Math.max(metrics.compartilhamentos, val);
+          else if (/cliqu|click/.test(h)) metrics.cliques = Math.max(metrics.cliques, val);
+        });
+
+        if (!metrics.alcance && !metrics.curtidas && numericVals.length) {
+          metrics.alcance = numericVals[0] || 0;
+          metrics.engajamento = numericVals[1] || 0;
+          metrics.curtidas = numericVals[2] || 0;
+          metrics.comentarios = numericVals[3] || 0;
+          metrics.compartilhamentos = numericVals[4] || 0;
+        }
+        if (!metrics.engajamento) {
+          metrics.engajamento = metrics.curtidas + metrics.comentarios + metrics.compartilhamentos;
+        }
+
+        var key = postLink || (platform + ':' + title);
+        if (seen[key]) return;
+        seen[key] = true;
+
+        posts.push({
+          id: 'meta_' + Date.now() + '_' + idx,
+          title: title,
+          platform: platform,
+          status: 'publicado',
+          description: rawCaption,
+          scheduledDate: '',
+          publishedDate: '',
+          category: '',
+          tags: [],
+          link: postLink,
+          notes: 'Capturado do Meta Business Suite',
+          metrics: metrics,
+          createdAt: new Date().toISOString(),
+        });
+      });
+
+      var json = JSON.stringify(posts, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(json).catch(function () {});
+      }
+
+      var old = document.getElementById('lm-meta-box');
+      if (old) old.remove();
+
+      var box = document.createElement('div');
+      box.id = 'lm-meta-box';
+      box.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:999999;background:#181a1f;color:#f2f2ef;padding:16px;border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);font-family:system-ui,sans-serif;max-width:340px;border:1px solid #353945;';
+
+      var h = document.createElement('div');
+      h.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:6px;';
+      h.textContent = 'Lift Marketing: ' + posts.length + ' posts capturados';
+      box.appendChild(h);
+
+      var p = document.createElement('div');
+      p.style.cssText = 'font-size:12px;color:#9fa3ad;margin-bottom:12px;';
+      p.textContent = posts.length
+        ? 'JSON copiado! Cole no Lift Marketing ou baixe o arquivo.'
+        : 'Nenhum post encontrado na tabela visível. Role a lista e tente novamente.';
+      box.appendChild(p);
+
+      var rowBtns = document.createElement('div');
+      rowBtns.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+
+      var btnCopy = document.createElement('button');
+      btnCopy.textContent = 'Copiar JSON';
+      btnCopy.style.cssText = 'background:#1e3a8a;color:#fff;border:none;border-radius:6px;padding:7px 11px;font-size:12px;cursor:pointer;font-weight:600;';
+      btnCopy.onclick = function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(json);
+          btnCopy.textContent = 'Copiado!';
+        }
+      };
+
+      var btnDl = document.createElement('button');
+      btnDl.textContent = 'Baixar .json';
+      btnDl.style.cssText = 'background:#262932;color:#fff;border:1px solid #353945;border-radius:6px;padding:7px 11px;font-size:12px;cursor:pointer;';
+      btnDl.onclick = function () {
+        var b = new Blob([json], { type: 'application/json' });
+        var u = URL.createObjectURL(b);
+        var a = document.createElement('a');
+        a.href = u;
+        a.download = 'lift-marketing-meta.json';
+        a.click();
+        URL.revokeObjectURL(u);
+      };
+
+      var btnClose = document.createElement('button');
+      btnClose.textContent = 'Fechar';
+      btnClose.style.cssText = 'background:transparent;color:#9fa3ad;border:none;padding:7px 8px;font-size:12px;cursor:pointer;';
+      btnClose.onclick = function () { box.remove(); };
+
+      rowBtns.appendChild(btnCopy);
+      rowBtns.appendChild(btnDl);
+      rowBtns.appendChild(btnClose);
+      box.appendChild(rowBtns);
+      document.body.appendChild(box);
+    };
+
+    return `javascript:(${fn.toString()})();`;
   }
 
-  async handleMetaAction() {
-    if (!this.metaConnected) {
-      window.location.href = '/api/meta-auth';
+  initBookmarklet() {
+    const code = this.buildBookmarkletCode();
+    const link = document.getElementById('bookmarklet-link');
+    if (link) link.setAttribute('href', code);
+  }
+
+  openMetaImportModal() {
+    document.getElementById('meta-json-input').value = '';
+    const overlay = document.getElementById('meta-import-overlay');
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+  }
+
+  closeMetaImportModal() {
+    const overlay = document.getElementById('meta-import-overlay');
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  async importMetaJson(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(String(rawText || '').trim());
+      if (!Array.isArray(parsed)) throw new Error('O JSON precisa ser uma lista de publicações.');
+    } catch {
+      this.toast('JSON inválido. Cole exatamente o conteúdo gerado pelo bookmarklet.');
       return;
     }
-    await this.syncMeta();
-  }
 
-  async syncMeta() {
-    const btn = document.getElementById('btn-meta-action');
-    const label = document.getElementById('btn-meta-label');
-    const prevText = label.textContent;
-    btn.disabled = true;
-    label.textContent = 'Sincronizando…';
+    if (!parsed.length) {
+      this.toast('Nenhuma publicação encontrada no JSON.');
+      return;
+    }
 
-    try {
-      const res = await fetch('/api/meta-sync', { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Falha ao sincronizar com a Meta.');
-      }
-      await this.syncFromSupabase();
-      this.toast(`${data.synced || 0} publicações sincronizadas da Meta.`);
-    } catch (err) {
-      console.error('Erro ao sincronizar Meta:', err);
-      this.toast(err.message || 'Erro ao sincronizar com a Meta.');
-    } finally {
-      btn.disabled = false;
-      label.textContent = this.metaConnected ? 'Sincronizar Meta' : prevText;
+    const byKey = new Map();
+    for (const p of this.posts) {
+      const k = p.link || `${p.platform}:${p.title}`;
+      byKey.set(k, p);
+    }
+
+    const upserted = [];
+    for (const item of parsed) {
+      if (!item || !item.title) continue;
+      const key = item.link || `${item.platform || 'instagram'}:${item.title}`;
+      const existing = byKey.get(key);
+      const merged = existing
+        ? {
+            ...existing,
+            metrics: item.metrics || existing.metrics,
+            link: item.link || existing.link,
+            description: item.description || existing.description,
+          }
+        : {
+            id: item.id || `meta_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            title: item.title,
+            platform: item.platform || 'instagram',
+            status: item.status || 'publicado',
+            description: item.description || '',
+            scheduledDate: item.scheduledDate || '',
+            publishedDate: item.publishedDate || '',
+            category: item.category || '',
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            link: item.link || '',
+            notes: item.notes || '',
+            metrics: item.metrics || { alcance: 0, engajamento: 0, cliques: 0, curtidas: 0, comentarios: 0, compartilhamentos: 0 },
+            metaMediaId: item.metaMediaId || null,
+            createdAt: item.createdAt || new Date().toISOString(),
+          };
+
+      byKey.set(key, merged);
+      upserted.push(merged);
+    }
+
+    this.posts = Array.from(byKey.values());
+    this.savePosts();
+    this.renderAll();
+    this.closeMetaImportModal();
+    this.toast(`${upserted.length} publicações importadas da Meta!`);
+
+    if (upserted.length > 0) {
+      this.upsertPostsToSupabase(upserted).catch((err) => {
+        console.error('Erro ao salvar importação da Meta no Supabase:', err);
+        this.toast('Importado localmente, mas falhou ao enviar para o Supabase.');
+      });
     }
   }
 
@@ -380,8 +559,37 @@ class PubTrackerApp {
     document.getElementById('btn-export').addEventListener('click', () => this.exportData());
     document.getElementById('btn-import').addEventListener('click', () => document.getElementById('file-import').click());
     document.getElementById('file-import').addEventListener('change', (e) => this.importData(e));
-    // Meta Connection
-    document.getElementById('btn-meta-action').addEventListener('click', () => this.handleMetaAction());
+    // Meta Bookmarklet Import
+    document.getElementById('btn-meta-action').addEventListener('click', () => this.openMetaImportModal());
+    document.getElementById('meta-import-close').addEventListener('click', () => this.closeMetaImportModal());
+    document.getElementById('meta-import-cancel').addEventListener('click', () => this.closeMetaImportModal());
+    document.getElementById('meta-import-overlay').addEventListener('click', (e) => {
+      if (e.target.id === 'meta-import-overlay') this.closeMetaImportModal();
+    });
+    document.getElementById('btn-copy-bookmarklet').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(this.buildBookmarkletCode());
+        this.toast('Código do bookmarklet copiado!');
+      } catch {
+        this.toast('Arraste o botão "Capturar Meta" para a barra de favoritos.');
+      }
+    });
+    document.getElementById('btn-meta-import-submit').addEventListener('click', () => {
+      this.importMetaJson(document.getElementById('meta-json-input').value);
+    });
+    document.getElementById('btn-meta-file').addEventListener('click', () => {
+      document.getElementById('meta-file-input').click();
+    });
+    document.getElementById('meta-file-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.importMetaJson(String(reader.result || ''));
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
 
     // Escape closes modals
     document.addEventListener('keydown', (e) => {
@@ -389,6 +597,7 @@ class PubTrackerApp {
         this.closeModal();
         this.closeSummaryModal();
         this.closeDeleteModal();
+        this.closeMetaImportModal();
         this.closeSidebar();
       }
     });
